@@ -1,0 +1,1 @@
+# Tulshi-QR-Scanner
