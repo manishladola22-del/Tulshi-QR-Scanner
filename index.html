@@ -1,9 +1,11 @@
+
 <!DOCTYPE html>
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tulshi Electronics QR Scanner</title>
 <script src="https://unpkg.com/html5-qrcode"></script>
+
 <style>
 body {
   font-family: Arial;
@@ -34,16 +36,16 @@ button {
 }
 </style>
 </head>
-<body>
 
+<body>
 <h2>🪔 TULSHI ELECTRONICS</h2>
 
 <div class="box">
-<h3>QR CODE SCANNER</h3>
-<button onclick="startScan()">Start QR Scan</button>
-<button onclick="stopScan()">Stop Camera</button>
-<div id="reader"></div>
-<h3 id="message">Scanner तैयार है।</h3>
+  <h3>QR CODE SCANNER</h3>
+  <button onclick="startScan()">Start QR Scan</button>
+  <button onclick="stopScan()">Stop Camera</button>
+  <div id="reader"></div>
+  <h3 id="message">Scanner तैयार है।</h3>
 </div>
 
 <script>
@@ -73,6 +75,7 @@ async function startScan() {
     await scanner.start(
       { facingMode: "environment" },
       { fps: 10, qrbox: { width: 250, height: 250 } },
+
       async function(decodedText) {
         if (busy) return;
         busy = true;
@@ -84,7 +87,6 @@ async function startScan() {
         if (returnUrl) {
           const destination = new URL(returnUrl);
 
-          // केवल अपने Google Apps Script Web App को अनुमति
           if (
             destination.origin === "https://script.google.com" &&
             destination.pathname.startsWith("/macros/s/")
@@ -98,15 +100,18 @@ async function startScan() {
         msg.innerText = "वापस जाने का Login लिंक नहीं मिला।";
         busy = false;
       },
+
       function() {}
     );
 
     msg.innerText = "QR Code कैमरे के सामने रखें।";
-} catch (error) {
+
+  } catch (error) {
     scanner = null;
     console.error("Camera Error:", error);
     msg.innerText = "Camera Error: " + String(error);
   }
+} // यह जरूरी बंद करने वाला निशान था
 
 async function stopScan() {
   if (scanner) {
@@ -116,7 +121,11 @@ async function stopScan() {
     try {
       await old.stop();
       await old.clear();
-    } catch (error) {}
+      document.getElementById("message").innerText = "Camera बंद हो गया।";
+    } catch (error) {
+      document.getElementById("message").innerText =
+        "Camera बंद करने में समस्या: " + String(error);
+    }
   }
 }
 </script>
