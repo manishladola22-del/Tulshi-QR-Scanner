@@ -102,13 +102,11 @@ async function startScan() {
     );
 
     msg.innerText = "QR Code कैमरे के सामने रखें।";
-
-  } catch (error) {
+} catch (error) {
     scanner = null;
-    msg.innerText = "Camera Error: " +
-      error.name + " - " + error.message;
+    console.error("Camera Error:", error);
+    msg.innerText = "Camera Error: " + String(error);
   }
-}
 
 async function stopScan() {
   if (scanner) {
