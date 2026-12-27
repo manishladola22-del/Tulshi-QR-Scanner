@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tulshi Electronics QR Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body {
+      font-family: Arial;
+      background: #f2f4f8;
+      text-align: center;
+      padding: 15px;
+    }
+    .box {
+      background: white;
+      padding: 20px;
+      margin: 20px auto;
+      border-radius: 12px;
+      max-width: 450px;
+    }
+    button {
+      width: 100%;
+      padding: 14px;
+      margin: 8px 0;
+      background: #173b70;
+      color: white;
+      border: 0;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+    #reader {
+      width: 100%;
+      margin: 15px auto;
+    }
+    #result {
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+<body>
+
+<h2>🪔 TULSHI ELECTRONICS</h2>
+<div class="box">
+  <h3>QR CODE SCANNER</h3>
+  <button onclick="startScan()">Start QR Scan</button>
+  <button onclick="stopScan()">Stop Camera</button>
+  <div id="reader"></div>
+  <h3 id="message">Scanner तैयार है।</h3>
+  <div id="result"></div>
+</div>
+
+<script>
+let scanner = null;
+let busy = false;
+
+async function startScan() {
+  const msg = document.getElementById("message");
+
+  if (typeof Html5Qrcode === "undefined") {
+    msg.innerText = "Scanner library लोड नहीं हुई।";
+    return;
+  }
+
+  if (scanner) {
+    msg.innerText = "Camera पहले से चालू है।";
+    return;
+  }
+
+  scanner = new Html5Qrcode("reader");
+  msg.innerText = "Camera शुरू हो रहा है...";
+
+  try {
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      async function(decodedText) {
+        if (busy) return;
+        busy = true;
+
+        document.getElementById("result").innerText =
+          "QR Code: " + decodedText;
+
+        msg.innerText = "QR Code सफलतापूर्वक Scan हुआ!";
+        await stopScan();
+      },
+      function() {}
+    );
+
+    msg.innerText = "QR Code कैमरे के सामने रखें।";
+
+  } catch (error) {
+    scanner = null;
+    msg.innerText = "Camera Error: " +
+      error.name + " - " + error.message;
+  }
+}
+
+async function stopScan() {
+  if (scanner) {
+    const old = scanner;
+    scanner = null;
+
+    try {
+      await old.stop();
+      await old.clear();
+    } catch (error) {
+      console.log(error);
+    }
+  }
+  busy = false;
+}
+</script>
+
+</body>
+</html>
