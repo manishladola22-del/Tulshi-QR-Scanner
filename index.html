@@ -1,129 +1,366 @@
-
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tulshi Electronics QR Scanner</title>
+
 <script src="https://unpkg.com/html5-qrcode"></script>
+
 <style>
-body {
-  font-family: Arial;
-  background: #f2f4f8;
-  text-align: center;
-  padding: 15px;
+* {
+  box-sizing: border-box;
 }
+
+body {
+  font-family: Arial, sans-serif;
+  background: #f2f4f8;
+  margin: 0;
+  padding: 15px;
+  text-align: center;
+}
+
+.container {
+  max-width: 650px;
+  margin: auto;
+}
+
+.header {
+  background: #172554;
+  color: white;
+  padding: 20px;
+  border-radius: 14px;
+  margin-bottom: 15px;
+}
+
 .box {
   background: white;
-  padding: 20px;
-  margin: 20px auto;
+  padding: 18px;
+  margin: 15px 0;
   border-radius: 12px;
-  max-width: 450px;
+  box-shadow: 0 2px 8px #00000012;
 }
+
 button {
-  width: 100%;
-  padding: 14px;
-  margin: 8px 0;
-  background: #173b70;
-  color: white;
-  border: 0;
+  padding: 13px 20px;
+  border: none;
   border-radius: 8px;
+  color: white;
+  background: #2563eb;
   font-size: 16px;
+  margin: 5px;
+  cursor: pointer;
 }
+
+.stop {
+  background: #dc2626;
+}
+
 #reader {
   width: 100%;
-  margin: 15px auto;
+  max-width: 450px;
+  margin: auto;
+}
+
+#status {
+  font-weight: bold;
+  color: #1d4ed8;
+  margin: 12px;
+  overflow-wrap: anywhere;
+}
+
+.counter {
+  font-size: 18px;
+  font-weight: bold;
+  color: #166534;
+}
+
+.product {
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-left: 5px solid #2563eb;
+  border-radius: 10px;
+  padding: 14px;
+  margin: 12px 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.product h3 {
+  margin-top: 0;
+  color: #1d4ed8;
+}
+
+.product p {
+  margin: 8px 0;
+}
+
+.error {
+  color: #dc2626;
+}
+
+.success {
+  color: #15803d;
 }
 </style>
 </head>
+
 <body>
 
-<h2>🪔 TULSHI ELECTRONICS</h2>
-<div class="box">
-<h3>QR CODE SCANNER</h3>
-<button onclick="startScan()">Start QR Scan</button>
-<button onclick="stopScan()">Stop Camera</button>
-<div id="reader"></div>
-<h3 id="message">Scanner तैयार है।</h3>
+<div class="container">
+
+  <div class="header">
+    <h2>🪔 TULSHI ELECTRONICS</h2>
+    <h3>Continuous QR Scanner</h3>
+    <p>Scan Multiple Products</p>
+  </div>
+
+  <div class="box">
+    <h3>📷 QR Scanner</h3>
+
+    <div id="reader"></div>
+
+    <button id="startButton" onclick="startScanner()">
+      Start Camera
+    </button>
+
+    <button class="stop" onclick="stopScanner()">
+      Stop Camera
+    </button>
+
+    <p id="status">Checking Login Token...</p>
+  </div>
+
+  <div class="box">
+    <div class="counter">
+      Total Scanned: <span id="scanCount">0</span>
+    </div>
+  </div>
+
+  <div class="box">
+    <h3>📦 Scanned Product Details</h3>
+    <div id="productList">
+      <p>अभी कोई Product Scan नहीं हुआ है।</p>
+    </div>
+  </div>
+
 </div>
 
 <script>
-let scanner = null;
-let busy = false;
-
 const params = new URLSearchParams(window.location.search);
-const returnUrl = params.get("return");
 
-async function startScan() {
-  const msg = document.getElementById("message");
+const API_URL = params.get("api") || "";
+const TOKEN = params.get("token") || "";
 
-  if (typeof Html5Qrcode === "undefined") {
-    msg.innerText = "Scanner Library लोड नहीं हुई।";
+let scanner = null;
+let cameraRunning = false;
+let busy = false;
+let scanTotal = 0;
+let lastScannedText = "";
+let lastScannedAt = 0;
+let requestTimer = null;
+let requestScript = null;
+
+const statusBox = document.getElementById("status");
+const productList = document.getElementById("productList");
+
+function setStatus(message, type = "") {
+  statusBox.textContent = message;
+  statusBox.className = type;
+}
+
+if (!API_URL || !TOKEN) {
+  setStatus(
+    "Login Token नहीं मिला। Dashboard से दोबारा Scanner खोलें।",
+    "error"
+  );
+} else {
+  setStatus(
+    "Login Token मिल गया। अब Start Camera दबाएँ।",
+    "success"
+  );
+}
+
+function startScanner() {
+  if (!API_URL || !TOKEN) {
+    setStatus("Login Token नहीं मिला। Dashboard से Scanner खोलें।", "error");
     return;
   }
 
-  if (scanner) {
-    msg.innerText = "Camera पहले से चालू है।";
+  if (cameraRunning) {
+    setStatus("Camera पहले से चालू है।", "success");
     return;
   }
 
-  scanner = new Html5Qrcode("reader");
-  msg.innerText = "Camera शुरू हो रहा है...";
+  setStatus("Camera चालू हो रहा है...");
 
-  try {
-    await scanner.start(
-      { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 250, height: 250 } },
+  if (!scanner) {
+    scanner = new Html5Qrcode("reader");
+  }
 
-      async function(decodedText) {
-        if (busy) return;
-        busy = true;
-
-        msg.innerText = "QR Scan सफल! वापस जा रहे हैं...";
-        await stopScan();
-
-        if (returnUrl) {
-          const destination = new URL(returnUrl);
-
-          if (
-            destination.origin === "https://script.google.com" &&
-            destination.pathname.startsWith("/macros/s/")
-          ) {
-            destination.searchParams.set("scan", decodedText);
-            window.location.href = destination.toString();
-            return;
-          }
-        }
-
-        msg.innerText = "Login लिंक नहीं मिला। Dashboard से Scanner खोलें।";
-        busy = false;
-      },
-      function() {}
+  scanner.start(
+    { facingMode: "environment" },
+    {
+      fps: 10,
+      qrbox: { width: 250, height: 250 }
+    },
+    onScanSuccess,
+    function() {}
+  ).then(function() {
+    cameraRunning = true;
+    setStatus("Camera चालू है। अब QR Scan कीजिए।", "success");
+  }).catch(function(error) {
+    setStatus(
+      "Camera चालू नहीं हुआ। Camera Permission और HTTPS चेक करें। " + error,
+      "error"
     );
+  });
+}
 
-    msg.innerText = "QR Code कैमरे के सामने रखें।";
-
-  } catch (error) {
-    scanner = null;
-    console.error("Camera Error:", error);
-    msg.innerText = "Camera Error: " + String(error);
+function stopScanner() {
+  if (!scanner || !cameraRunning) {
+    setStatus("Camera पहले से बंद है।");
+    return;
   }
-} // startScan अब सही तरीके से बंद हुआ
 
-async function stopScan() {
-  if (scanner) {
-    const old = scanner;
-    scanner = null;
+  scanner.stop().then(function() {
+    cameraRunning = false;
+    setStatus("Camera बंद कर दिया गया है।");
+  }).catch(function(error) {
+    setStatus("Camera बंद करने में समस्या: " + error, "error");
+  });
+}
 
-    try {
-      await old.stop();
-      await old.clear();
-      document.getElementById("message").innerText = "Camera बंद हो गया।";
-    } catch (error) {
-      document.getElementById("message").innerText =
-        "Camera बंद करने में समस्या: " + String(error);
+function onScanSuccess(decodedText) {
+  const now = Date.now();
+
+  if (busy) return;
+
+  if (
+    decodedText === lastScannedText &&
+    now - lastScannedAt < 2500
+  ) {
+    return;
+  }
+
+  lastScannedText = decodedText;
+  lastScannedAt = now;
+
+  sendScanToServer(decodedText);
+}
+
+function sendScanToServer(qrText) {
+  if (busy) return;
+
+  busy = true;
+
+  setStatus("QR मिला। Product Details लोड हो रही हैं...");
+
+  const script = document.createElement("script");
+
+  requestScript = script;
+
+  const cleanup = function() {
+    if (requestTimer) {
+      clearTimeout(requestTimer);
+      requestTimer = null;
     }
+
+    if (requestScript) {
+      requestScript.remove();
+      requestScript = null;
+    }
+
+    busy = false;
+  };
+
+  window.tulshiScanCallback = function(result) {
+    cleanup();
+
+    if (!result) {
+      setStatus("Server से सही जवाब नहीं मिला।", "error");
+      return;
+    }
+
+    if (result.success) {
+      addProductCard(result.data || result);
+      scanTotal++;
+
+      document.getElementById("scanCount").textContent = scanTotal;
+
+      setStatus("Product Scan Successful! अगला QR Scan कीजिए।", "success");
+    } else {
+      setStatus(
+        result.message || "QR Scan में समस्या आई।",
+        "error"
+      );
+    }
+  };
+
+  script.onerror = function() {
+    cleanup();
+    setStatus("Server से कनेक्शन नहीं हो पाया। Internet चेक करें।", "error");
+  };
+
+  const url =
+    API_URL +
+    "?action=scan" +
+    "&token=" + encodeURIComponent(TOKEN) +
+    "&qr=" + encodeURIComponent(qrText) +
+    "&callback=tulshiScanCallback" +
+    "&_=" + Date.now();
+
+  script.src = url;
+
+  requestTimer = setTimeout(function() {
+    cleanup();
+    setStatus("Server जवाब नहीं दे रहा। दोबारा QR Scan कीजिए।", "error");
+  }, 15000);
+
+  document.body.appendChild(script);
+}
+
+function addProductCard(data) {
+  if (productList.querySelector("p")) {
+    productList.textContent = "";
   }
+
+  const card = document.createElement("div");
+  card.className = "product";
+
+  const heading = document.createElement("h3");
+  heading.textContent = "✅ Product Scanned";
+  card.appendChild(heading);
+
+  const fields = [
+    ["Serial Number", data.serial],
+    ["Product Name", data.productName],
+    ["Model Number", data.model],
+    ["Manufacturing Date", data.manufacturingDate],
+    ["Scan Count", data.scanCount],
+    ["Staff Name", data.staffName],
+    ["Scan Time", data.scanTime]
+  ];
+
+  fields.forEach(function(item) {
+    const p = document.createElement("p");
+    const strong = document.createElement("strong");
+
+    strong.textContent = item[0] + ": ";
+
+    p.appendChild(strong);
+    p.appendChild(document.createTextNode(
+      item[1] === undefined || item[1] === null || item[1] === ""
+        ? "-"
+        : String(item[1])
+    ));
+
+    card.appendChild(p);
+  });
+
+  productList.prepend(card);
 }
 </script>
+
 </body>
 </html>
